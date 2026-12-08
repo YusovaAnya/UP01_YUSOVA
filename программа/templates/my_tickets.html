@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Мои билеты | Aviasales</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <style>
+        .modal-overlay {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.5); backdrop-filter: blur(4px);
+            justify-content: center; align-items: center; z-index: 1000;
+        }
+        .modal-content {
+            background: white; padding: 30px; border-radius: 20px;
+            width: 450px; box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            max-height: 90vh; overflow-y: auto;
+        }
+        .modal-content h3 { margin-bottom: 20px; color: #0f172a; }
+        .modal-content input {
+            width: 100%; padding: 12px; margin-bottom: 15px;
+            border: 1px solid #cbd5e1; border-radius: 10px; font-size: 14px;
+            box-sizing: border-box;
+        }
+        .modal-content label {
+            font-size: 12px; font-weight: bold; color: #475569; display: block; margin-bottom: 5px;
+        }
+        .modal-buttons { display: flex; gap: 10px; justify-content: flex-end; margin-top: 10px; }
+        .btn-cancel { background: #e2e8f0; color: #0f172a; padding: 10px 20px; border: none; border-radius: 10px; cursor: pointer; font-weight: 600;}
+        .btn-save { background: #3b82f6; color: white; padding: 10px 20px; border: none; border-radius: 10px; cursor: pointer; font-weight: 600;}
+        .btn-save:hover { background: #2563eb; }
+        .split-row { display: flex; gap: 10px; }
+        .split-row > div { flex: 1; }
+    </style>
+</head>
+<body>
+
+    <div class="app-container glass">
+        <aside class="sidebar glass">
+            <div class="logo">✈️ Aviasales</div>
+            <nav>
+                <a href="/" class="nav-btn">🔍 Поиск</a>
+                <a href="/my-tickets" class="nav-btn active">🎫 Мои билеты</a>
+                <a href="/import" class="nav-btn">📥 Импорт CSV</a>
+            </nav>
+        </aside>
+
+        <main class="main-content">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                <h2 class="section-title" style="margin-bottom: 0;">Купленные билеты</h2>
+                <a href="/download/summary" class="primary-btn" style="text-decoration: none; font-size: 14px;">📊 Скачать сводку (XLSX)</a>
+            </div>
+
+            <div class="flight-list">
+                {% for t in tickets %}
+                <div class="flight-card glass ticket-card" id="ticket-card-{{ t.ticket_id }}"
+                     data-passenger-id="{{ t.passenger_id }}"
+                     data-full-name="{{ t.full_name }}"
+                     data-email="{{ t.email or '' }}"
+                     data-birth-date="{{ t.birth_date }}"
+                     data-passport-series="{{ t.passport_series }}"
+                     data-passport-number="{{ t.passport_number }}">
+                    
+                    <div class="ticket-image">🎫</div>
+
+                    <div class="ticket-details">
+                        <div class="airline-info">
+                            <strong>Билет #{{ t.ticket_id }}</strong>
+                            <span>{{ t.model }}</span>
+                        </div>
+
+                        <div class="route-info-ticket">
+                            <span class="date">{{ t.flight_date.strftime('%d.%m.%Y') }}</span> | 
+                            <span class="time">{{ t.flight_time.strftime('%H:%M') }}</span>
+                            <div class="city">{{ t.direction }}</div>
+                        </div>
+                    </div>
+
+                    <div class="ticket-actions">
+                        <div class="passenger-info">
+                            <span>Место: <strong>{{ t.seat_number }}</strong></span>
+                            <span>{{ t.full_name }}</span>
+                        </div>
+
+                        <div style="display: flex; flex-direction: column; gap: 5px;">
+                            <a href="/download/receipt/{{ t.ticket_id }}" class="select-btn" style="text-decoration: none; font-size: 12px; padding: 6px 10px; text-align: center;">📄 Квитанция</a>
+                            <a href="/download/boarding-pass/{{ t.ticket_id }}" class="select-btn" style="text-decoration: none; font-size: 12px; padding: 6px 10px; text-align: center; background: #10b981;">🎟️ Талон</a>
+                        </div>
+
+                        <button class="select-btn" 
+                                onclick="openEditModal(this)" 
+                                style="background: #f59e0b; padding: 10px; border-radius: 10px;" 
+                                title="Редактировать пассажира">✏️</button>
+
+                        <button class="delete-btn" onclick="deleteTicket({{ t.ticket_id }})" title="Удалить билет">🗑️</button>
+                    </div>
+                </div>
+                {% else %}
+                <p style="text-align:center; color: #0f172a; padding: 20px; font-weight: 600;">У вас пока нет купленных билетов</p>
+                {% endfor %}
+            </div>
+        </main>
+    </div>
+
+    <div id="editModal" class="modal-overlay">
+        <div class="modal-content">
+            <h3>Редактировать пассажира</h3>
+            <input type="hidden" id="edit-passenger-id">
+            
+            <label>ФИО</label>
+            <input type="text" id="edit-name" placeholder="Иванов Иван Иванович">
+            
+            <label>Дата рождения</label>
+            <input type="date" id="edit-birth-date">
+            
+            <div class="split-row">
+                <div>
+                    <label>Серия паспорта</label>
+                    <input type="text" id="edit-series" placeholder="4512">
+                </div>
+                <div>
+                    <label>Номер паспорта</label>
+                    <input type="text" id="edit-number" placeholder="123456">
+                </div>
+            </div>
+
+            <label>Email</label>
+            <input type="email" id="edit-email" placeholder="example@mail.ru">
+            
+            <div class="modal-buttons">
+                <button class="btn-cancel" onclick="closeEditModal()">Отмена</button>
+                <button class="btn-save" onclick="savePassenger()">Сохранить</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function openEditModal(btn) {
+            const card = btn.closest('.ticket-card');
+            document.getElementById('edit-passenger-id').value = card.dataset.passengerId;
+            document.getElementById('edit-name').value = card.dataset.fullName;
+            document.getElementById('edit-email').value = card.dataset.email;
+            document.getElementById('edit-birth-date').value = card.dataset.birthDate;
+            document.getElementById('edit-series').value = card.dataset.passportSeries;
+            document.getElementById('edit-number').value = card.dataset.passportNumber;
+            document.getElementById('editModal').style.display = 'flex';
+        }
+
+        function closeEditModal() {
+            document.getElementById('editModal').style.display = 'none';
+        }
+
+        function savePassenger() {
+            const id = document.getElementById('edit-passenger-id').value;
+            const newName = document.getElementById('edit-name').value.trim();
+            const newEmail = document.getElementById('edit-email').value.trim();
+            const newBirth = document.getElementById('edit-birth-date').value;
+            const newSeries = document.getElementById('edit-series').value.trim();
+            const newNumber = document.getElementById('edit-number').value.trim();
+
+            if (!newName || !newEmail || !newBirth || !newSeries || !newNumber) {
+                alert('Пожалуйста, заполните все поля');
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('full_name', newName);
+            formData.append('email', newEmail);
+            formData.append('birth_date', newBirth);
+            formData.append('passport_series', newSeries);
+            formData.append('passport_number', newNumber);
+
+            fetch(`/api/passenger/${id}`, {
+                method: 'PUT',
+                body: formData
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    closeEditModal();
+                    alert('Данные пассажира обновлены!');
+                    window.location.reload(); 
+                } else {
+                    alert('Ошибка сервера: ' + data.message);
+                }
+            })
+            .catch(err => alert('Ошибка сети: ' + err));
+        }
+
+        function deleteTicket(ticketId) {
+            if (!confirm('Вы уверены, что хотите удалить этот билет?')) return;
+            fetch(`/api/delete-ticket/${ticketId}`, { method: 'POST' })
+            .then(res => res.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    const card = document.getElementById(`ticket-card-${ticketId}`);
+                    if (card) { card.style.opacity = '0'; setTimeout(() => card.remove(), 300); }
+                } else { alert('Ошибка при удалении: ' + data.message); }
+            });
+        }
+    </script>
+</body>
+</html>

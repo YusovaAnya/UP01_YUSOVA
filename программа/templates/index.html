@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Aviasales</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+    <div class="app-container glass">
+        <aside class="sidebar glass">
+            <div class="logo">✈️ Aviasales</div>
+            <nav>
+                <a href="/" class="nav-btn {% if active_tab == 'search' %}active{% endif %}">🔍 Поиск</a>
+                <a href="/my-tickets" class="nav-btn {% if active_tab == 'tickets' %}active{% endif %}">🎫 Мои билеты</a>
+                <a href="/import" class="nav-btn {% if active_tab == 'import' %}active{% endif %}">📥 Импорт CSV</a>
+            </nav>
+        </aside>
+
+        <main class="main-content">
+            <div id="screen-search" class="screen active">
+                <div class="hero-card glass">
+                    <h1>Путешествуйте<br>с комфортом</h1>
+                    <p>Быстрый поиск и покупка авиабилетов</p>
+                    
+                    <form action="/search" method="get" class="search-form glass">
+                        <div class="input-group">
+                            <label>Направление</label>
+                            <select name="direction">
+                                <option value="Все направления">Все направления</option>
+                                {% for route in routes %}
+                                    <option value="{{ route }}">{{ route }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="input-group">
+                            <label>Дата</label>
+                            <input type="date" name="flight_date">
+                        </div>
+                        <button type="submit" class="primary-btn">🔍 Найти рейсы</button>
+                    </form>
+                </div>
+
+                <div class="flight-counter">
+                    Найдено рейсов: <strong>{{ flights|length }}</strong>
+                </div>
+
+                {% set ns2 = namespace(expired_count=0) %}
+                {% for f in flights %}
+                    {% if f.flight_date < today %}
+                        {% set ns2.expired_count = ns2.expired_count + 1 %}
+                    {% endif %}
+                {% endfor %}
+
+                {% if ns2.expired_count > 0 %}
+                <div class="archive-section">
+                    <button class="archive-toggle" onclick="toggleArchive()">
+                        <span>🗄️ Прошедшие рейсы ({{ ns2.expired_count }})</span>
+                        <span id="archive-arrow">▼</span>
+                    </button>
+                    
+                    <div id="archive-list" class="archive-list">
+                        {% for f in flights %}
+                            {% if f.flight_date < today %}
+                            <div class="flight-card glass expired">
+                                <div class="airline">
+                                    <div class="logo-icon">✈️</div>
+                                    <div class="airline-info">
+                                        <strong>{{ f.model }}</strong>
+                                        <span>Борт: {{ f.registration_number }}</span>
+                                    </div>
+                                </div>
+                                
+                                <div class="route-info">
+                                    <div class="time-block">
+                                        <span class="date">{{ f.flight_date.strftime('%d.%m.%Y') }}</span>
+                                        <span class="time">{{ f.flight_time.strftime('%H:%M') }}</span>
+                                        <span class="city">{{ f.direction }}</span>
+                                    </div>
+                                </div>
+
+                                <div class="price-action">
+                                    <span class="price">{{ "{:,.0f}".format(f.base_price).replace(",", " ") }} ₽</span>
+                                    <button class="select-btn" disabled style="background: #94a3b8; cursor: not-allowed;">Завершён</button>
+                                </div>
+                            </div>
+                            {% endif %}
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endif %}
+
+                <h2 class="section-title">Актуальные рейсы</h2>
+                
+                <div class="flight-list">
+                    {% set ns = namespace(active_count=0) %}
+                    {% for f in flights %}
+                        {% if f.flight_date >= today %}
+                            {% set ns.active_count = ns.active_count + 1 %}
+                            <div class="flight-card glass">
+                                <div class="airline">
+                                    <div class="logo-icon">✈️</div>
+                                    <div class="airline-info">
+                                        <strong>{{ f.model }}</strong>
+                                        <span>Борт: {{ f.registration_number }}</span>
+                                    </div>
+                                </div>
+                                
+                                <div class="route-info">
+                                    <div class="time-block">
+                                        <span class="date">{{ f.flight_date.strftime('%d.%m.%Y') }}</span>
+                                        <span class="time">{{ f.flight_time.strftime('%H:%M') }}</span>
+                                        <span class="city">{{ f.direction }}</span>
+                                    </div>
+                                </div>
+
+                                <div class="price-action">
+                                    <span class="price">{{ "{:,.0f}".format(f.base_price).replace(",", " ") }} ₽</span>
+                                    <button class="select-btn" onclick="openFlightDetails({{ f.flight_id }}, '{{ f.direction }}', '{{ f.flight_date.strftime('%d.%m.%Y') }}', '{{ f.flight_time.strftime('%H:%M') }}', '{{ f.model }}', {{ f.base_price }})">Выбрать</button>
+                                </div>
+                            </div>
+                        {% endif %}
+                    {% else %}
+                        <p style="text-align:center; color: #0f172a; padding: 20px; font-weight: 600;">Рейсы не найдены</p>
+                    {% endfor %}
+                    
+                    {% if ns.active_count == 0 and flights|length > 0 %}
+                        <p style="text-align:center; color: #0f172a; padding: 20px; font-weight: 600;">Актуальных рейсов не найдено</p>
+                    {% endif %}
+                </div>
+
+            </div>
+
+            <div id="screen-details" class="screen">
+                <button class="back-btn glass" onclick="showScreen('search')">← Назад</button>
+                <div class="details-container glass">
+                    <h2>Салон самолета</h2>
+                    <div class="flight-summary glass">
+                        <h3 id="det-route"></h3>
+                        <p id="det-date"></p>
+                        <p id="det-model"></p>
+                        <p id="det-price" class="price"></p>
+                    </div>
+
+                    <div class="seat-legend">
+                        <span><div class="seat-demo free"></div> Свободно</span>
+                        <span><div class="seat-demo occupied"></div> Занято</span>
+                        <span><div class="seat-demo selected"></div> Выбрано</span>
+                    </div>
+
+                    <div class="airplane-cabin glass">
+                        <div id="seat-grid" class="seat-grid"></div>
+                    </div>
+
+                    <button id="btn-to-passenger" class="primary-btn" style="width: 100%; margin-top: 20px;" disabled onclick="goToPassenger()">Оформить билет</button>
+                </div>
+            </div>
+
+            <div id="screen-passenger" class="screen">
+                <button class="back-btn glass" onclick="showScreen('details')">← Назад</button>
+                <div class="form-container glass">
+                    <h2>Данные пассажира</h2>
+                    <form id="passenger-form">
+                        <input type="hidden" id="book-flight-id">
+                        <input type="hidden" id="book-seat">
+                        
+                        <div class="form-row">
+                            <label>ФИО</label>
+                            <input type="text" id="inp-fullname" required placeholder="Иванова Анастасия Сергеевна">
+                        </div>
+                        <div class="form-row">
+                            <label>Дата рождения</label>
+                            <input type="date" id="inp-birthdate" required>
+                        </div>
+                        <div class="form-row split">
+                            <div>
+                                <label>Серия паспорта</label>
+                                <input type="text" id="inp-series" required placeholder="4512">
+                            </div>
+                            <div>
+                                <label>Номер паспорта</label>
+                                <input type="text" id="inp-number" required placeholder="123456">
+                            </div>
+                        </div>
+                        <div class="form-row">
+                            <label>Email</label>
+                            <input type="email" id="inp-email" required placeholder="ivanova@mail.ru">
+                        </div>
+                        <button type="button" class="primary-btn" style="width: 100%;" onclick="submitBooking()">Продолжить</button>
+                    </form>
+                </div>
+            </div>
+
+            <div id="screen-confirm" class="screen">
+                <button class="back-btn glass" onclick="showScreen('passenger')">← Назад</button>
+                <div class="confirm-container glass">
+                    <h2>Подтверждение</h2>
+                    <div class="confirm-data glass">
+                        <p><strong>Рейс:</strong> <span id="conf-route"></span></p>
+                        <p><strong>Место:</strong> <span id="conf-seat"></span></p>
+                        <p><strong>Пассажир:</strong> <span id="conf-name"></span></p>
+                        <p><strong>Итого:</strong> <span id="conf-price" class="price"></span></p>
+                    </div>
+                    <button class="primary-btn" style="width: 100%;" onclick="finalConfirm()">Подтвердить оплату</button>
+                </div>
+            </div>
+
+            <div id="screen-success" class="screen">
+                <div class="success-container glass">
+                    <div class="check-icon">✔️</div>
+                    <h2>Билет успешно оформлен!</h2>
+                    <p>Номер билета: <strong id="final-ticket-id"></strong></p>
+                    <button class="primary-btn" style="width: 100%; margin-top: 20px;" onclick="window.location.href='/'">Вернуться на главную</button>
+                </div>
+            </div>
+
+        </main>
+    </div>
+
+    <script src="/static/script.js"></script>
+    <script>
+        function toggleArchive() {
+            const list = document.getElementById('archive-list');
+            const arrow = document.getElementById('archive-arrow');
+            list.classList.toggle('open');
+            if (list.classList.contains('open')) {
+                arrow.innerText = '▲';
+            } else {
+                arrow.innerText = '▼';
+            }
+        }
+    </script>
+</body>
+</html>

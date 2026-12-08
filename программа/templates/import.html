@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Импорт CSV | Aviasales</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+    <div class="app-container glass">
+        <aside class="sidebar glass">
+            <div class="logo">✈️ Aviasales</div>
+            <nav>
+                <a href="/" class="nav-btn">🔍 Поиск</a>
+                <a href="/my-tickets" class="nav-btn">🎫 Мои билеты</a>
+                <a href="/import" class="nav-btn active">📥 Импорт CSV</a>
+            </nav>
+        </aside>
+
+        <main class="main-content">
+            <h2 class="section-title">Импорт расписания из CSV</h2>
+            
+            <div class="form-container glass">
+                <p style="margin-bottom: 20px; color: #1e293b; font-size: 15px; line-height: 1.6;">
+                    Загрузите файл <strong>.csv</strong> со следующими колонками:<br>
+                    • <strong>Бортовой номер</strong> (registration_number)<br>
+                    • <strong>Модель самолета</strong> (model)<br>
+                    • <strong>Количество мест в самолете</strong> (capacity)<br>
+                    • <strong>Направление</strong> (direction)<br>
+                    • <strong>Дата вылета</strong> (flight_date)<br>
+                    • <strong>Время вылета</strong> (flight_time)<br>
+                    • <strong>Базовая цена</strong> (base_price)
+                </p>
+                
+                <form id="upload-form">
+                    <div class="form-row">
+                        <input type="file" id="csv-file" accept=".csv" required style="padding: 10px; border: 1px solid rgba(0,0,0,0.1); border-radius: 10px; width: 100%; background: white; color: #0f172a;">
+                    </div>
+                    <button type="button" class="primary-btn" style="width: 100%; margin-top: 15px;" onclick="uploadCSV()">📥 Загрузить и импортировать</button>
+                </form>
+                
+                <div id="result-msg" style="margin-top: 20px; font-weight: bold; text-align: center; font-size: 16px;"></div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        function uploadCSV() {
+            const fileInput = document.getElementById('csv-file');
+            const msgDiv = document.getElementById('result-msg');
+            
+            if (!fileInput.files.length) {
+                msgDiv.style.color = '#dc2626';
+                msgDiv.innerText = 'Пожалуйста, выберите файл';
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('file', fileInput.files[0]);
+
+            msgDiv.style.color = '#2563eb';
+            msgDiv.innerText = 'Загрузка...';
+
+            fetch('/api/import-csv', {
+                method: 'POST',
+                body: formData
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    msgDiv.style.color = '#10b981';
+                    msgDiv.innerText = data.message;
+                    
+                    if (data.errors && data.errors.length > 0) {
+                        msgDiv.innerText += " " + data.errors[0];
+                    }
+
+                    setTimeout(() => {
+                        window.location.href = '/'; 
+                    }, 3000);
+                } else {
+                    msgDiv.style.color = '#dc2626';
+                    msgDiv.innerText = 'Ошибка: ' + data.message;
+                }
+            })
+            .catch(err => {
+                msgDiv.style.color = '#dc2626';
+                msgDiv.innerText = 'Ошибка сети: ' + err;
+            });
+        }
+    </script>
+</body>
+</html>
